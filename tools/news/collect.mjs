@@ -80,7 +80,13 @@ async function mhlwPress(r) {
 
 // 厚労省 介護給付費分科会（直近の開催内容の表）
 async function mhlwKaigoKyufu(r) {
-  const html = await get('https://www.mhlw.go.jp/stf/shingi/shingi-hosho_126698_00022.html');
+  // 2026-11 に表が分科会のトップ（shingi-hosho_126698.html）へ移り、旧ページ（_00022）は404になった。新→旧の順に試す
+  let html = null, page = null;
+  for (const u of ['https://www.mhlw.go.jp/stf/shingi/shingi-hosho_126698.html', 'https://www.mhlw.go.jp/stf/shingi/shingi-hosho_126698_00022.html']) {
+    const h = await get(u);
+    if (h && /第\d+回[\s\S]{0,300}?\d{4}年\d{1,2}月\d{1,2}日/.test(h)) { html = h; page = u; break; }
+    await sleep(1500);
+  }
   if (!html) throw new Error('介護給付費分科会のページが見つかりません');
   const out = [];
   const rows = html.split('<tr>').slice(1);
@@ -94,7 +100,7 @@ async function mhlwKaigoKyufu(r) {
     const agenda = tds.find((t) => t.length > 8 && !/^第\d+回$/.test(t) && !/年\d+月/.test(t)) || '';
     const shiryo = /<a class="m-link" href="([^"]+)">資料<\/a>/.exec(row);
     out.push({source: '厚労省 介護給付費分科会', primary: true, date, title: `第${no[1]}回 社会保障審議会介護給付費分科会：${agenda}`.slice(0, 200),
-      url: shiryo ? new URL(shiryo[1], 'https://www.mhlw.go.jp').href : 'https://www.mhlw.go.jp/stf/shingi/shingi-hosho_126698_00022.html'});
+      url: shiryo ? new URL(shiryo[1], 'https://www.mhlw.go.jp').href : page});
   }
   return out;
 }
