@@ -172,5 +172,51 @@
    }
   ],
   "checkFile": "tools/news/checks/2026-W47.md"
+ },
+ "2026-W48": {
+  "runId": "20261130T001257-6f4ced",
+  "at": "2026-11-30T00:19:12.756Z",
+  "files": [
+   "topic-kaigo-kyufu-bunkakai-jinin-haichi-an-2026-11",
+   "topic-maikin-iryo-fukushi-chingin-ridatsu-2026-09",
+   "weekly-2026-W48"
+  ],
+  "judged": [
+   {
+    "file": "topic-kaigo-kyufu-bunkakai-jinin-haichi-an-2026-11.md",
+    "pass": true,
+    "why": [],
+    "claims": 13,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "topic-kaigo-spot-work-shisetsu-chosa-2026-11.md",
+    "pass": false,
+    "why": [
+     "下書きの記述や出典の表と結び付かない明細が1件"
+    ],
+    "claims": 15,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "topic-maikin-iryo-fukushi-chingin-ridatsu-2026-09.md",
+    "pass": true,
+    "why": [],
+    "claims": 12,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "weekly-2026-W48.md",
+    "pass": true,
+    "why": [],
+    "claims": 30,
+    "bad": 0,
+    "aiVerdict": "合格"
+   }
+  ],
+  "checkFile": "tools/news/checks/2026-W48.md"
  }
 }
