@@ -125,13 +125,18 @@ async function handleContact(request, env, ctx) {
   if (interests.length > 40 || interests.some((k) => !CONTACT_INTERESTS.has(k))) return json(400, { error: '興味のあるものを選び直してください。' });
   if (!(await verifyTurnstile(env, d.turnstile, request.headers.get('cf-connecting-ip')))) return json(403, { error: 'いたずら防止の確認ができませんでした。ページを読み込み直して、もう一度お試しください。' });
 
+  // 興味欄の選び方（index.html が送る。quiz=診断、menu=全メニュー・キャンペーンのボタン、manual=手で付け外し）。DBには入れず通知メールにだけ書く
+  const ROUTE_NAMES = { quiz: '診断', menu: '全メニュー・キャンペーンのボタン', manual: '手で付け外し' };
+  const routeKeys = typeof d.route === 'string' ? d.route.split('+').filter((k) => ROUTE_NAMES[k]) : [];
+  const routeText = routeKeys.length ? routeKeys.map((k) => ROUTE_NAMES[k]).join('＋') : (d.route === 'none' ? 'なし（選んでいない）' : '（不明）');
+
   const id = crypto.randomUUID(), now = Date.now();
   await env.DB.prepare('INSERT INTO contacts (id, created_at, org, name, email, tel, office, kind, interests, message) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(id, now, org, name, email, tel, office, kind, [...new Set(interests)].join(','), message).run();
   ctx.waitUntil(sendAndMark(env, 'contacts', id, `【相談】${org} ${name}様`, [
     '相談フォームに送信がありました。3営業日以内に返信してください。',
     '', `法人名：${org}`, `お名前：${name}`, `メール：${email}`, `電話：${tel || '（なし）'}`, `事業所名：${office || '（なし）'}`,
-    `サービスの種類：${kind || '（なし）'}`, `興味のあるもの：${[...new Set(interests)].map((k) => INTEREST_NAMES[k] || k).join('、') || '（なし）'}`, '', 'ご相談内容：', message || '（なし）',
+    `サービスの種類：${kind || '（なし）'}`, `興味のあるもの：${[...new Set(interests)].map((k) => INTEREST_NAMES[k] || k).join('、') || '（なし）'}`, `選び方：${routeText}`, '', 'ご相談内容：', message || '（なし）',
     '', `受付番号：${id}`, `受付日時：${new Date(now).toISOString()}`,
   ].join('\n')));
   return json(200, { message: '送信しました。3営業日以内に、メールでご連絡します。' });
