@@ -905,6 +905,10 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
   var chosen = { quiz: [], menu: [] }; // それぞれ { k: フォームの選択肢, n: 名前 } の並び
   function applyToForm() {
     var all = chosen.quiz.concat(chosen.menu), keys = [], names = [];
+    // 選び方の記録（GA4と通知メールで、診断・全メニューのどちらから入れたかを見分ける。2026-12-01 経営者の指示）
+    var rt = window.kwInterestRoute = window.kwInterestRoute || {};
+    if (chosen.quiz.length) rt.quiz = true;
+    if (chosen.menu.length) rt.menu = true;
     all.forEach(function (x) {
       if (keys.indexOf(x.k) < 0) keys.push(x.k);
       if (names.indexOf(x.n) < 0) names.push(x.n);
@@ -1088,6 +1092,12 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
       var fd = new FormData(form), data = {};
       fd.forEach(function (v, k) { if (k === 'interest' || k === 'want') { (data[k] = data[k] || []).push(v); } else { data[k] = v; } });
       data.turnstile = fd.get('cf-turnstile-response') || '';
+      var route = '';
+      if (form.id === 'contact-form') {
+        var rt = window.kwInterestRoute || {};
+        route = ['quiz', 'menu', 'manual'].filter(function (k) { return rt[k]; }).join('+') || 'none';
+        data.route = route;
+      }
       if (!data.turnstile) { st.textContent = 'いたずら防止の確認が終わるまで、少しお待ちください。'; return; }
       btn.disabled = true; st.textContent = '送信しています…';
       fetch(form.getAttribute('data-api'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
@@ -1095,7 +1105,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
         .then(function (x) {
           if (x.ok) {
             form.reset(); st.textContent = x.j.message || '送信しました。ありがとうございました。';
-            try { document.dispatchEvent(new CustomEvent('kw:submitted', { detail: { form: form.id } })); } catch (e) {}
+            try { document.dispatchEvent(new CustomEvent('kw:submitted', { detail: { form: form.id, route: route } })); } catch (e) {}
+            if (form.id === 'contact-form') window.kwInterestRoute = {};
           }
           else { st.textContent = x.j.error || '送信できませんでした。時間をおいて、もう一度お試しください。'; }
         })
@@ -1104,6 +1115,11 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
     });
   }
   ['contact-form', 'voice-form', 'subscribe-form'].forEach(function (id) { var f = document.getElementById(id); if (f) send(f); });
+  // 相談フォームの興味欄を、人が自分で付け外ししたかを記録する（change は人の操作でだけ起きる）
+  var cf = document.getElementById('contact-form');
+  if (cf) cf.addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'interest') (window.kwInterestRoute = window.kwInterestRoute || {}).manual = true;
+  });
 })();
 </script>
 </body>

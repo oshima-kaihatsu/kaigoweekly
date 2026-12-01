@@ -230,7 +230,7 @@ function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', '${id}');
 // 送信の成功（index.html のフォームが kw:submitted を出す）
-document.addEventListener('kw:submitted', function (e) { var f = e.detail && e.detail.form; gtag('event', f === 'contact-form' ? 'generate_lead' : f === 'subscribe-form' ? 'sign_up' : 'voice_submit', { form_id: f }); });
+document.addEventListener('kw:submitted', function (e) { var f = e.detail && e.detail.form; gtag('event', f === 'contact-form' ? 'generate_lead' : f === 'subscribe-form' ? 'sign_up' : 'voice_submit', f === 'contact-form' ? { form_id: f, interest_route: (e.detail && e.detail.route) || 'none' } : { form_id: f }); });
 // メールで受け取る・記事へのクリック
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('a'); if (!a) return;
