@@ -218,5 +218,32 @@
    }
   ],
   "checkFile": "tools/news/checks/2026-W48.md"
+ },
+ "2026-W49": {
+  "runId": "20261206T222658-4994aa",
+  "at": "2026-12-06T22:32:13.449Z",
+  "files": [
+   "topic-tokutei-chiiki-haichi-kijun-danryoku-2026-12",
+   "weekly-2026-W49"
+  ],
+  "judged": [
+   {
+    "file": "topic-tokutei-chiiki-haichi-kijun-danryoku-2026-12.md",
+    "pass": true,
+    "why": [],
+    "claims": 24,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "weekly-2026-W49.md",
+    "pass": true,
+    "why": [],
+    "claims": 24,
+    "bad": 0,
+    "aiVerdict": "合格"
+   }
+  ],
+  "checkFile": "tools/news/checks/2026-W49.md"
  }
 }
