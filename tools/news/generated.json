@@ -245,5 +245,41 @@
    }
   ],
   "checkFile": "tools/news/checks/2026-W49.md"
+ },
+ "2026-W50": {
+  "runId": "20261214T055005-211e3c",
+  "at": "2026-12-14T05:56:07.743Z",
+  "files": [
+   "topic-kaigo-shogu-kaizen-kasan-an-2026-12",
+   "topic-kaigo-unei-kijun-an-2026-12",
+   "weekly-2026-W50"
+  ],
+  "judged": [
+   {
+    "file": "topic-kaigo-shogu-kaizen-kasan-an-2026-12.md",
+    "pass": true,
+    "why": [],
+    "claims": 21,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "topic-kaigo-unei-kijun-an-2026-12.md",
+    "pass": true,
+    "why": [],
+    "claims": 21,
+    "bad": 0,
+    "aiVerdict": "合格"
+   },
+   {
+    "file": "weekly-2026-W50.md",
+    "pass": true,
+    "why": [],
+    "claims": 33,
+    "bad": 0,
+    "aiVerdict": "合格"
+   }
+  ],
+  "checkFile": "tools/news/checks/2026-W50.md"
  }
 }
