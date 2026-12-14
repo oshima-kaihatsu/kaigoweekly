@@ -41,21 +41,28 @@ jobs:
     timeout-minutes: 140   # 開始が遅れても、終わりの上限をはっきりさせる（0:30 開始なら 2:50 まで）
     steps:
       # 予備の定時実行と Cloudflare からの起動が重なっても、同じ週を二度作らない（2026-12-14）。
-      # 先に動いた方が main に保存した週のまとめを、GitHub の API で最新の main から確かめる（checkout は起動時点の main なので使わない）
+      # 「公開済み」は、8:30 の配信が実際に読む https://kaigoweekly.jp/mail/weekly-latest.json の週で判定する
+      # （main にファイルがあるだけでは、公開の手順が失敗した週も済みに見えるため。Codex の指摘）。
+      # 記事0本の週（placeholder）も、公開されていれば済みとする（配信は「審議中の案件リスト」で送られる）。
+      # サイトが3回とも読めないときは、配信が止まるより二度作る方がましなので、作る。
       - name: 公開済みの週なら何もしない
         id: guard
         if: github.event_name == 'schedule' || github.event.inputs.skip_if_done == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           TZ: Asia/Tokyo
         run: |
           W=$(node -e "const d=new Date(Date.now()+9*3600e3);d.setUTCDate(d.getUTCDate()-7);const t=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));t.setUTCDate(t.getUTCDate()+3-((t.getUTCDay()+6)%7));const y=t.getUTCFullYear(),j=new Date(Date.UTC(y,0,4));const w=1+Math.round(((t-j)/864e5-3+((j.getUTCDay()+6)%7))/7);console.log(y+'-W'+String(w).padStart(2,'0'))")
-          if gh api "repos/${REPO}/contents/articles/weekly-${W}.md?ref=main" --silent 2>/dev/null; then
-            echo "${W} は公開済みのため、何もしません"; echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "${W} はまだ公開されていないので作ります"
-          fi
+          PUB=''
+          for i in 1 2 3; do
+            if curl -fsS --max-time 20 -o latest.json "https://kaigoweekly.jp/mail/weekly-latest.json?t=$(date +%s)"; then
+              PUB=$(node -e "try{console.log(require('./latest.json').week||'')}catch(e){console.log('')}"); break
+            fi
+            sleep 30
+          done
+          rm -f latest.json
+          if [ -z "$PUB" ]; then echo "::warning::公開中の週を確かめられなかったので、${W} を作ります"
+          elif [ "$PUB" = "$W" ]; then echo "${W} は公開済みのため、何もしません"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "公開中は ${PUB}。${W} を作ります"; fi
 
       - uses: actions/checkout@v4
         if: steps.guard.outputs.skip != 'true'
