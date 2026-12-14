@@ -55,7 +55,8 @@ jobs:
           PUB=''
           for i in 1 2 3; do
             if curl -fsS --max-time 20 -o latest.json "https://kaigoweekly.jp/mail/weekly-latest.json?t=$(date +%s)"; then
-              PUB=$(node -e "try{console.log(require('./latest.json').week||'')}catch(e){console.log('')}"); break
+              PUB=$(node -e "try{console.log(require('./latest.json').week||'')}catch(e){console.log('')}")
+              [ -n "$PUB" ] && break   # 中身が読めなかったときも、残りの回数を試す
             fi
             sleep 30
           done
