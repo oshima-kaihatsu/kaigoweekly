@@ -48,6 +48,8 @@ if (!checkOnly) {
     if (!listed && /^(status:\s*(下書き|非公開)|publish:\s*no)\s*$/m.test(fs.readFileSync(md, 'utf8'))) { skipped.push(f); continue; }
     copy(path.join('articles', f));
   }
+  // サービス別ページ（articles/service-*.html）へのリンクは、そのページを公開するときだけ残す（<!--SVC:slug-->〜<!--/SVC:slug-->）。2026-12-14
+  { const p = path.join(DIST, 'index.html'); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/<!--SVC:([a-z0-9-]+)-->([\s\S]*?)<!--\/SVC:\1-->/g, (m, slug, inner) => fs.existsSync(path.join(DIST, 'articles', slug + '.html')) ? inner : '')); }
   // 画像・CSS・動画：ページか CSS から参照されているものだけ
   const texts = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : texts.push(fs.readFileSync(p, 'utf8')); } };

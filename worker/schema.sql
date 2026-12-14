@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS contacts (
   kind TEXT,
   interests TEXT,
   message TEXT,
+  source TEXT,                   -- どこで知ったか（ai/google/sns/referral/mail/other、空＝未選択）。2026-12-14 追加：ALTER TABLE contacts ADD COLUMN source TEXT;
   replied_at INTEGER,            -- 返答が終わった日時。ここから1年で消す（記録は worker/README.md の手順で付ける）
   notified_at INTEGER            -- 運営者へのお知らせを送った日時（送れなければ毎日の処理で知らせ直す）
 );

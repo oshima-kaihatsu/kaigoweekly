@@ -114,7 +114,7 @@ function md(body) {
   return out.join('\n');
 }
 
-const KIND_LABEL = { topic: 'ニュース', weekly: '1週間まとめ', guide: '解説', page: '' };
+const KIND_LABEL = { topic: 'ニュース', weekly: '1週間まとめ', guide: '解説', page: '', service: 'サービス' };
 
 // タグの表記ゆれをそろえる。値が null のタグは、種類・段階・全記事共通と重なるので外す
 const TAG_ALIAS = {
@@ -284,7 +284,13 @@ docs.forEach(d => {
   const tagLink = (t, label) => `<a class="tag" href="../index.html?tag=${encodeURIComponent(t)}#search">${esc(label)}</a>`;
   const badges = [d.stage && `<span class="stage">段階：${esc(d.stage)}</span>`, ...d.services.map(s => tagLink(s, '対象：' + s)), ...d.tags.map(t => tagLink(t, t))].filter(Boolean).join('');
   const modified = lastModified(d.body, d.date);
-  const ld = d.kind === 'weekly' ? {
+  // サービス別ページ（kind: service。2026-12-14）：Service の構造化データ。1サービス1URL
+  const svcLd = d.kind === 'service' ? {
+    '@context': 'https://schema.org', '@type': 'Service', name: d.title, description: d.summary, url: abs(d.slug + '.html'),
+    serviceType: d.title, areaServed: { '@type': 'Country', name: '日本' }, audience: { '@type': 'BusinessAudience', name: '小規模の介護事業所' },
+    provider: { '@type': 'Organization', name: SITE, url: SITE_URL },
+  } : null;
+  const ld = svcLd || (d.kind === 'weekly' ? {
     '@context': 'https://schema.org', '@type': 'CollectionPage',
     name: d.title, datePublished: d.date, dateModified: modified, description: d.summary,
     mainEntity: { '@type': 'ItemList', itemListElement: d.topics.filter(s => bySlug[s]).map((s, n) => ({ '@type': 'ListItem', position: n + 1, url: abs(s + '.html'), name: bySlug[s].title })) },
@@ -295,12 +301,13 @@ docs.forEach(d => {
     headline: d.title, datePublished: d.date, dateModified: modified, description: d.summary,
     author: AUTHOR, publisher: { '@type': 'Organization', name: SITE },
     // 本番では幅1200px以上の画像を用意して image を入れる（Discoverの条件）
-  };
+  });
   const based = sourceUrls(d.body);
-  if (d.kind !== 'weekly' && based.length) ld.isBasedOn = based;
+  if (d.kind !== 'weekly' && d.kind !== 'service' && based.length) ld.isBasedOn = based;
   const page = tpl
     .replace(/{{title}}/g, esc(d.title))
     .replace(/{{description}}/g, esc(d.summary))
+    .replace(/<time datetime="{{date}}">作成 {{date}}<\/time>/, d.kind === 'service' ? `<time datetime="${esc(d.date)}">公開 ${esc(d.date)}</time>` : '$&')
     .replace(/{{date}}/g, esc(d.date))
     .replace(/{{period}}/g, d.period ? `<span>対象期間：${esc(d.period)}</span>` : '')
     .replace(/{{kind}}/g, KIND_LABEL[d.kind] || '')
@@ -331,7 +338,7 @@ docs.forEach(d => {
 }
 
 // 一覧は index.html に直接書き込む（file:// でも外部JSを読まずに表示できるように）
-const list = docs.filter(d => d.kind !== 'page').map(d => ({
+const list = docs.filter(d => d.kind !== 'page' && d.kind !== 'service').map(d => ({
   kind: d.kind, file: 'articles/' + d.slug + '.html', title: d.title, date: d.date, period: d.period,
   summary: d.summary, stage: d.stage, services: d.services, tags: d.tags.filter(t => !d.services.includes(t)),
   text: plainText(d.body),

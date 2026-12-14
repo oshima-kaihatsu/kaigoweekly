@@ -14,6 +14,7 @@ const CONTACT_INTERESTS = new Set(['monthly', 'ai-okuri', 'ai-sougei', 'ai-kaigi
   'set', 'tenken', 'kyujin', 'site', 'corpmovie', 'staffmovie', 'snsrec', 'photo', 'tools',
   'manualmovie', 'ai-manual', 'mendan', 'ai-board', 'hp', 'movie', 'print', 'sns', 'ai-draft', 'other', 'demo']);
 const INTEREST_NAMES = {"monthly": "パートナー契約（月額）", "ai-okuri": "申し送りのAI化", "ai-sougei": "送迎表づくりの効率化", "ai-kaigi": "会議・日報のAI整理", "ai-kyuka": "有給・休暇管理", "ai-car": "送迎車の点検・期限管理", "ai-zaiko": "介護用品の在庫管理", "ai-setsubi": "設備・防災の点検表", "ai": "そのほかの事務へのAI導入（書類の下書きなど）", "set": "求人ツール一式（キャンペーン）", "demo": "業務効率化アプリのデモ作成（無料）", "tenken": "無料点検", "kyujin": "求人原稿作成", "site": "採用サイト・ページ制作", "corpmovie": "企業動画制作", "staffmovie": "スタッフ紹介動画", "snsrec": "SNS運用代行（採用向け）", "photo": "写真撮影", "tools": "各種採用ツール（段取り表・文例など）", "manualmovie": "マニュアル・研修動画（介助手順・新人研修・感染対策など）", "ai-manual": "AIマニュアル・研修", "mendan": "入職後の面談シート", "ai-board": "職員の掲示板・目安箱", "hp": "コーポレートサイト・更新サポート", "movie": "施設紹介・ご家族向けの動画", "print": "パンフレット・チラシ・広報誌", "sns": "SNSの立ち上げ・運用代行・LINE配信", "ai-draft": "SNS投稿・施設だよりの作成効率化（AI下書き）", "other": "その他・まだ決めていない"};
+const SOURCES = { '': '', ai: 'AI（ChatGPT・Geminiなど）', google: 'Google検索', sns: 'SNS', referral: '紹介', mail: 'メール・お知らせ', other: 'その他' };
 const KINDS = new Set(['', '訪問介護', '通所介護（デイサービス）', '認知症グループホーム', '特別養護老人ホーム', '介護老人保健施設', '有料老人ホーム・サ高住', '居宅介護支援', 'その他']);
 const VOICE_WANTS = new Set(['制度の期限の一覧', '補助金のまとめ', 'template', 'region', '試算をもっと']);
 const VOICE_NAMES = { template: '求人票のテンプレ・事例集', region: '自分の地域の求人の数字' };
@@ -121,6 +122,8 @@ async function handleContact(request, env, ctx) {
   if (!EMAIL_RE.test(email)) return json(400, { error: 'メールアドレスの形を確かめてください。' });
   if (tel && !/^[0-9+\-() ０-９－（）]{0,30}$/.test(tel)) return json(400, { error: '電話番号は数字とハイフンで入れてください。' });
   if (!KINDS.has(kind)) return json(400, { error: 'サービスの種類を選び直してください。' });
+  // どこで知ったか（任意。2026-12-14 追加）。決まった値だけ受け付け、それ以外は空として扱う（送信は止めない）
+  const source = typeof d.source === 'string' && Object.prototype.hasOwnProperty.call(SOURCES, d.source) ? d.source : '';
   const interests = Array.isArray(d.interest) ? d.interest : [];
   if (interests.length > 40 || interests.some((k) => !CONTACT_INTERESTS.has(k))) return json(400, { error: '興味のあるものを選び直してください。' });
   if (!(await verifyTurnstile(env, d.turnstile, request.headers.get('cf-connecting-ip')))) return json(403, { error: 'いたずら防止の確認ができませんでした。ページを読み込み直して、もう一度お試しください。' });
@@ -131,12 +134,12 @@ async function handleContact(request, env, ctx) {
   const routeText = routeKeys.length ? routeKeys.map((k) => ROUTE_NAMES[k]).join('＋') : (d.route === 'none' ? 'なし（選んでいない）' : '（不明）');
 
   const id = crypto.randomUUID(), now = Date.now();
-  await env.DB.prepare('INSERT INTO contacts (id, created_at, org, name, email, tel, office, kind, interests, message) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, now, org, name, email, tel, office, kind, [...new Set(interests)].join(','), message).run();
+  await env.DB.prepare('INSERT INTO contacts (id, created_at, org, name, email, tel, office, kind, interests, message, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, now, org, name, email, tel, office, kind, [...new Set(interests)].join(','), message, source).run();
   ctx.waitUntil(sendAndMark(env, 'contacts', id, `【相談】${org} ${name}様`, [
     '相談フォームに送信がありました。3営業日以内に返信してください。',
     '', `法人名：${org}`, `お名前：${name}`, `メール：${email}`, `電話：${tel || '（なし）'}`, `事業所名：${office || '（なし）'}`,
-    `サービスの種類：${kind || '（なし）'}`, `興味のあるもの：${[...new Set(interests)].map((k) => INTEREST_NAMES[k] || k).join('、') || '（なし）'}`, `選び方：${routeText}`, '', 'ご相談内容：', message || '（なし）',
+    `サービスの種類：${kind || '（なし）'}`, `興味のあるもの：${[...new Set(interests)].map((k) => INTEREST_NAMES[k] || k).join('、') || '（なし）'}`, `選び方：${routeText}`, `知ったきっかけ：${SOURCES[source] || '（未選択）'}`, '', 'ご相談内容：', message || '（なし）',
     '', `受付番号：${id}`, `受付日時：${new Date(now).toISOString()}`,
   ].join('\n')));
   return json(200, { message: '送信しました。3営業日以内に、メールでご連絡します。' });
