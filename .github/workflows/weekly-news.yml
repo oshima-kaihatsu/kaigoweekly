@@ -8,7 +8,7 @@ name: 毎週のニュース更新
 
 on:
   schedule:
-    - cron: '30 15 * * 0'   # UTC 日曜 15:30 ＝ 日本時間 月曜 0:30。2026-11-23 に 5:30 から早めた（W47 で GitHub の開始が 4時間半遅れ、8:30 の配信に間に合わなかったため。8時間の余裕）
+    - cron: '30 15 * * 0'   # 2026-12-14 から予備（本命は Cloudflare の worker が 0:30 に workflow_dispatch で起動。W50 で GitHub の開始が 14 時間遅れたため）。公開済みの週なら何もしない。 UTC 日曜 15:30 ＝ 日本時間 月曜 0:30。2026-11-23 に 5:30 から早めた（W47 で GitHub の開始が 4時間半遅れ、8:30 の配信に間に合わなかったため。8時間の余裕）
   workflow_dispatch:
     inputs:
       week:
@@ -19,6 +19,14 @@ on:
         description: '公開する（kaigoweekly.jp へ上げる）'
         type: boolean
         default: true
+      deploy_only:
+        description: '記事は作らず、いまの main をそのまま kaigoweekly.jp へ上げ直す（worker の設定変更を反映するとき）。鍵 GH_DISPATCH_TOKEN が Secrets にあれば worker にも入れる'
+        type: boolean
+        default: false
+      skip_if_done:
+        description: '前の週の週のまとめが公開済みなら何もしない（Cloudflare からの月曜0:30の起動で使う）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,16 +40,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 140   # 開始が遅れても、終わりの上限をはっきりさせる（0:30 開始なら 2:50 まで）
     steps:
+      # 予備の定時実行と Cloudflare からの起動が重なっても、同じ週を二度作らない（2026-12-14）。
+      # 先に動いた方が main に保存した週のまとめを、GitHub の API で最新の main から確かめる（checkout は起動時点の main なので使わない）
+      - name: 公開済みの週なら何もしない
+        id: guard
+        if: github.event_name == 'schedule' || github.event.inputs.skip_if_done == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TZ: Asia/Tokyo
+        run: |
+          W=$(node -e "const d=new Date(Date.now()+9*3600e3);d.setUTCDate(d.getUTCDate()-7);const t=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));t.setUTCDate(t.getUTCDate()+3-((t.getUTCDay()+6)%7));const y=t.getUTCFullYear(),j=new Date(Date.UTC(y,0,4));const w=1+Math.round(((t-j)/864e5-3+((j.getUTCDay()+6)%7))/7);console.log(y+'-W'+String(w).padStart(2,'0'))")
+          if gh api "repos/${REPO}/contents/articles/weekly-${W}.md?ref=main" --silent 2>/dev/null; then
+            echo "${W} は公開済みのため、何もしません"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "${W} はまだ公開されていないので作ります"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
         with:
           persist-credentials: false   # AI の手順から GitHub の鍵が見えないように、最後の保存の手順でだけ使う
 
       - uses: actions/setup-node@v4
+        if: steps.guard.outputs.skip != 'true'
         with:
           node-version: '24'
           cache: npm
 
       - name: 準備（wrangler と Claude Code）
+        if: steps.guard.outputs.skip != 'true'
         run: |
           npm ci
           npm install -g @anthropic-ai/claude-code@2.1.325
@@ -50,6 +78,7 @@ jobs:
 
       - name: 記事づくり（集める→下書き→照合→組み立て。公開はしない）
         id: make
+        if: steps.guard.outputs.skip != 'true' && github.event.inputs.deploy_only != 'true'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           WEEK: ${{ github.event.inputs.week }}
@@ -59,16 +88,19 @@ jobs:
           node tools/news/run-week.mjs $WEEK --no-publish
 
       - name: 公開（点検に合格したら kaigoweekly.jp へ上げる。記事が0本の週も、審議中の案件リストのメールを届けるため上げる）
-        if: github.event_name == 'schedule' || github.event.inputs.publish == 'true'
+        if: steps.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || github.event.inputs.publish == 'true')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MAIL_WEEK: ${{ github.event.inputs.week }}
           TZ: Asia/Tokyo
+          # deploy_only のときだけ渡す（worker が月曜0:30にこのワークフローを起動するための鍵。2026-12-14）
+          GH_DISPATCH_TOKEN: ${{ github.event.inputs.deploy_only == 'true' && secrets.GH_DISPATCH_TOKEN || '' }}
         run: |
           node tools/make-dist.mjs
           node -e "const m=require('./dist/mail/weekly-latest.json');console.log('配信の準備：',m.week,m.kind,m.subject)"
           npx wrangler deploy
+          if [ -n "$GH_DISPATCH_TOKEN" ]; then printf '%s' "$GH_DISPATCH_TOKEN" | npx wrangler secret put GH_DISPATCH_TOKEN; fi
 
       - name: 記事と照合の記録をリポジトリに残す（記事づくりが成功したときだけ。公開が失敗しても、公開と記録がずれないよう残す）
         if: always() && steps.make.outcome == 'success'

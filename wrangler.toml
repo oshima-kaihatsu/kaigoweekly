@@ -51,6 +51,7 @@ NEWS_FROM = "news@kaigoweekly.jp"
 WEEKLY_AUTO_SEND = "1"          # "1"＝確認なしで自動で送る（2026-11-16 経営者承認）／"0"＝下書きだけ作って知らせる
 
 [triggers]
-crons = ["0 18 * * *", "30 23 * * SUN"]   # 毎日 日本時間3時：保存期間を過ぎた記録を消す／月曜 8:30（UTC 日曜 23:30。Cloudflare の曜日は 0 が使えないため SUN と書く）：週のまとめの配信（2026-11-16 9:30→8:30）
+crons = ["0 18 * * *", "30 23 * * SUN", "30 15 * * SUN"]   # 毎日 日本時間3時：保存期間を過ぎた記録を消す／月曜 8:30（UTC 日曜 23:30。Cloudflare の曜日は 0 が使えないため SUN と書く）：週のまとめの配信（2026-11-16 9:30→8:30）／月曜 0:30（UTC 日曜 15:30）：GitHub の毎週のニュース更新を起動（2026-12-14 追加。GitHub の定時実行が遅れるため）
 
 # 秘密鍵は `npx wrangler secret put TURNSTILE_SECRET` で入れる（ファイルに書かない）
+# GH_DISPATCH_TOKEN（2026-12-14）：毎週のニュース更新を起動する GitHub の fine-grained token（このリポジトリだけ、Actions: Read and write）。`npx wrangler secret put GH_DISPATCH_TOKEN`

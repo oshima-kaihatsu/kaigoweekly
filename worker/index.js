@@ -171,6 +171,39 @@ async function handleVoice(request, env, ctx) {
 // mail.js に渡す共通の道具
 const H = { json, text, readBody, verifyTurnstile, notify, EMAIL_RE };
 
+// 毎週のニュース更新（GitHub Actions）を月曜 0:30 にこちらから起動する（2026-12-14 経営者承認）。
+// GitHub の定時実行は混雑で何時間も遅れることがある（W50 は 14 時間遅れ、8:30 の配信に間に合わなかった）。
+// GitHub 側の定時実行は予備として残し、同じ週が公開済みなら何もしないようにしてある（skip_if_done）。
+// 鍵 GH_DISPATCH_TOKEN は secret。このリポジトリの Actions だけを起動できる fine-grained token にする。
+const GH_DISPATCH_URL = 'https://api.github.com/repos/oshima-kaihatsu/kaigoweekly/actions/workflows/weekly-news.yml/dispatches';
+async function startWeeklyNews(env) {
+  let why = '';
+  if (!env.GH_DISPATCH_TOKEN) why = '鍵 GH_DISPATCH_TOKEN が入っていません';
+  else {
+    try {
+      const r = await fetch(GH_DISPATCH_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'kaigoweekly-worker',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main', inputs: { skip_if_done: 'true' } }),
+      });
+      if (r.status === 204) return;
+      why = `GitHub が ${r.status} を返しました（401/403 なら鍵の期限切れか権限不足）`;
+    } catch (e) { why = `GitHub につながりませんでした：${String(e).slice(0, 200)}`; }
+  }
+  console.log('weekly dispatch failed', why);
+  try {
+    await notify(env, '【要確認】毎週のニュース更新を起動できませんでした',
+      `月曜 0:30 に GitHub の「毎週のニュース更新」を起動できませんでした。\n理由：${why}\n\nGitHub 側の定時実行（予備）が遅れて動く可能性はありますが、8:30 の配信に間に合わないことがあります。Claude に「ニュース更新の起動が失敗した」と伝えてください。`);
+  } catch (e) { console.log('notify failed', String(e)); }
+}
+
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -217,6 +250,7 @@ export default {
   },
   // 毎日1回：保存期間を過ぎた行を消す
   async scheduled(event, env) {
+    if (event.cron === '30 15 * * SUN') { await startWeeklyNews(env); return; } // 月曜 0:30（日本時間）：GitHub の毎週のニュース更新を起動する
     if (event.cron === '30 23 * * SUN') { await weeklyCampaign(env, H); await mailDaily(env, H); return; } // 月曜 8:30（日本時間）。毎日の確認も行う
     const now = Date.now();
     await mailDaily(env, H); // 配信の知らせ直し、同意の記録の整理
